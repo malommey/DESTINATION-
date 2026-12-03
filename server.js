@@ -6,9 +6,6 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// ==========================================
-// THE FEDERATED SEARCH ROUTER (PHASE 2)
-// ==========================================
 app.get('/api/search', async (req, res) => {
     const { q, industry } = req.query;
     if (!q) return res.status(400).json({ error: "Search query required" });
@@ -18,8 +15,6 @@ app.get('/api/search', async (req, res) => {
     try {
         switch (industry) {
             case 'tech':
-                // --- FREE: GITHUB API ---
-                console.log("Searching GitHub for:", q);
                 const ghRes = await axios.get(`https://api.github.com/search/users?q=${encodeURIComponent(q)}&per_page=10`, {
                     headers: { 'Accept': 'application/vnd.github.v3+json' }
                 });
@@ -33,16 +28,11 @@ app.get('/api/search', async (req, res) => {
                 break;
 
             case 'food':
-                // --- FREE: GOOGLE PLACES API ---
-                console.log("Searching Google Places for:", q);
-                if (!process.env.GOOGLE_PLACES_API_KEY) {
-                    throw new Error("Google Places API key is missing.");
-                }
+                if (!process.env.GOOGLE_PLACES_API_KEY) throw new Error("Google Places API key is missing.");
                 const gRes = await axios.get(`https://maps.googleapis.com/maps/api/place/textsearch/json`, {
                     params: { query: q, key: process.env.GOOGLE_PLACES_API_KEY }
                 });
                 if (gRes.data.status !== 'OK') throw new Error(gRes.data.error_message || "Google Places failed");
-                
                 results = gRes.data.results.map(place => ({
                     name: place.name,
                     platform: "Google Maps",
@@ -53,8 +43,6 @@ app.get('/api/search', async (req, res) => {
                 break;
 
             case 'realestate':
-                // --- FREE: OPENSTREETMAP API ---
-                console.log("Searching OpenStreetMap for:", q);
                 const osmRes = await axios.get(`https://nominatim.openstreetmap.org/search`, {
                     params: { q: q, format: 'json', limit: 10, addressdetails: 1 },
                     headers: { 'User-Agent': 'DestinationApp/1.0 (contact@destination.com)' }
@@ -69,8 +57,6 @@ app.get('/api/search', async (req, res) => {
                 break;
 
             case 'b2b':
-                // --- FREE: FYLINGS API (Nigerian CAC Data) ---
-                console.log("Searching Fylings for:", q);
                 if (!process.env.FYLINGS_API_KEY) {
                     return res.status(200).json({ 
                         success: true, 
@@ -90,23 +76,22 @@ app.get('/api/search', async (req, res) => {
                 break;
 
             case 'academics':
-                // --- FREE: OPENALEX API (Researchers & Academics) ---
+                // --- FREE: OpenAlex API (No Key Required) ---
                 console.log("Searching OpenAlex for:", q);
-                if (!process.env.OPENALEX_API_KEY) {
-                    throw new Error("OpenAlex API key is missing. Add OPENALEX_API_KEY to Render.");
+                
+                // We add the api_key if you have it, otherwise we let it run for free
+                const params = { search: q, per_page: 10 };
+                if (process.env.OPENALEX_API_KEY) {
+                    params.api_key = process.env.OPENALEX_API_KEY;
                 }
-                const oaRes = await axios.get(`https://api.openalex.org/authors`, {
-                    params: {
-                        search: q,
-                        per_page: 10,
-                        api_key: process.env.OPENALEX_API_KEY
-                    }
-                });
+
+                const oaRes = await axios.get(`https://api.openalex.org/authors`, { params });
+                
                 results = oaRes.data.results.map(author => ({
                     name: author.display_name,
                     platform: "OpenAlex",
                     profileUrl: author.id,
-                    avatar: "https://via.placeholder.com/50?text=Scholar",
+                    avatar: author.image_url || "https://via.placeholder.com/50?text=Scholar",
                     bio: `Works: ${author.works_count} | Cited by: ${author.cited_by_count}`
                 }));
                 break;
