@@ -238,3 +238,43 @@ app.post('/api/generate-pitch', async (req, res) => {
 // ==========================================
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`Destination Engine running on port ${PORT}`));
+
+
+const googleTrends = require('google-trends-api');
+
+// ==========================================
+// 7. GOOGLE TREND ANALYSIS (Free)
+// ==========================================
+app.get('/api/trends', async (req, res) => {
+    const { keyword } = req.query;
+    if (!keyword) return res.status(400).json({ error: "Keyword required" });
+
+    try {
+        const results = await googleTrends.interestOverTime({
+            keyword: keyword,
+            startTime: new Date(Date.now() - (30 * 24 * 60 * 60 * 1000)), // Last 30 days
+            geo: 'NG' // Focus on Nigeria
+        });
+
+        const data = JSON.parse(results);
+        const timeline = data.default.timelineData;
+        
+        // Check the growth (Compare last week to the week before)
+        const lastPoint = timeline[timeline.length - 1].value[0];
+        const previousPoint = timeline[timeline.length - 7].value[0]; // 7 days ago
+        
+        const growth = previousPoint === 0 ? 100 : ((lastPoint - previousPoint) / previousPoint) * 100;
+
+        res.json({ 
+            success: true, 
+            keyword: keyword,
+            currentInterest: lastPoint,
+            growthPercentage: growth.toFixed(0),
+            isTrending: growth > 20 // If it grew more than 20%, it is a trend
+        });
+
+    } catch (error) {
+        console.error("Trend Error:", error.message);
+        res.status(500).json({ error: "Failed to fetch trends." });
+    }
+});
