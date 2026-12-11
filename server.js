@@ -219,6 +219,94 @@ app.post('/api/search/linkedin', async (req, res) => {
     }
 });
 
+// --- 1. LINKEDIN OAUTH ROUTE ---
+app.get('/api/auth/linkedin/callback', async (req, res) => {
+    const { code } = req.query;
+    if (!code) return res.status(400).send("No code provided.");
+
+    try {
+        // Exchange code for access token
+        const tokenRes = await axios.post('https://www.linkedin.com/oauth/v2/accessToken', new URLSearchParams({
+            grant_type: 'authorization_code',
+            code: code,
+            redirect_uri: 'https://destination-lxze.onrender.com/api/auth/linkedin/callback', // Must match your LinkedIn App settings
+            client_id: process.env.LINKEDIN_CLIENT_ID,
+            client_secret: process.env.LINKEDIN_CLIENT_SECRET
+        }), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+
+        const accessToken = tokenRes.data.access_token;
+
+        // Fetch user profile (OpenID Connect)
+        const profileRes = await axios.get('https://api.linkedin.com/v2/userinfo', {
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
+
+        // Save to Firebase
+        const userData = {
+            name: profileRes.data.name,
+            email: profileRes.data.email,
+            picture: profileRes.data.picture,
+            platform: "LinkedIn",
+            createdAt: new Date()
+        };
+
+        await db.collection('users').add(userData);
+        
+        // Redirect back to frontend with success
+        res.redirect('https://your-netlify-site.netlify.app?login=success');
+
+    } catch (error) {
+        console.error("LinkedIn Auth Error:", error.message);
+        res.status(500).send("LinkedIn Authentication Failed.");
+    }
+});
+
+
+// --- 2. FACEBOOK OAUTH ROUTE ---
+app.get('/api/auth/facebook/callback', async (req, res) => {
+    const { code } = req.query;
+    if (!code) return res.status(400).send("No code provided.");
+
+    try {
+        // 1. Exchange code for access token
+        const tokenRes = await axios.get(`https://graph.facebook.com/v19.0/oauth/access_token`, {
+            params: {
+                client_id: process.env.FB_CLIENT_ID,
+                redirect_uri: 'https://destination-lxze.onrender.com/api/auth/facebook/callback', // Must match your Facebook App settings
+                client_secret: process.env.FB_CLIENT_SECRET,
+                code: code
+            }
+        });
+
+        const accessToken = tokenRes.data.access_token;
+
+        // 2. Fetch user profile (Only basic info is allowed)
+        const profileRes = await axios.get(`https://graph.facebook.com/me`, {
+            params: {
+                fields: 'id,name,email,picture',
+                access_token: accessToken
+            }
+        });
+
+        // Save to Firebase
+        const userData = {
+            name: profileRes.data.name,
+            email: profileRes.data.email,
+            picture: profileRes.data.picture.data.url,
+            platform: "Facebook",
+            createdAt: new Date()
+        };
+
+        await db.collection('users').add(userData);
+
+        res.redirect('https://your-netlify-site.netlify.app?login=success');
+
+    } catch (error) {
+        console.error("Facebook Auth Error:", error.message);
+        res.status(500).send("Facebook Authentication Failed.");
+    }
+});
+
 // ==========================================
 // 4. AI PITCH GENERATOR (Native Fetch)
 // ==========================================
