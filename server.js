@@ -278,3 +278,5 @@ app.get('/api/trends', async (req, res) => {
         res.status(500).json({ error: "Failed to fetch trends." });
     }
 });
+ const PORT = process.env.PORT || 3000; line:
+
