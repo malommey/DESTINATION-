@@ -3,13 +3,14 @@ const cors = require('cors');
 const axios = require('axios');
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
+const googleTrends = require('google-trends-api'); // Moved to the top
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
 // ==========================================
-// 1. INITIALIZE FIREBASE (Required for OAuth)
+// 1. INITIALIZE FIREBASE
 // ==========================================
 let db;
 try {
@@ -234,16 +235,7 @@ app.post('/api/generate-pitch', async (req, res) => {
 });
 
 // ==========================================
-// 6. START SERVER
-// ==========================================
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Destination Engine running on port ${PORT}`));
-
-
-const googleTrends = require('google-trends-api');
-
-// ==========================================
-// 7. GOOGLE TREND ANALYSIS (Free)
+// 6. GOOGLE TREND ANALYSIS
 // ==========================================
 app.get('/api/trends', async (req, res) => {
     const { keyword } = req.query;
@@ -259,9 +251,8 @@ app.get('/api/trends', async (req, res) => {
         const data = JSON.parse(results);
         const timeline = data.default.timelineData;
         
-        // Check the growth (Compare last week to the week before)
         const lastPoint = timeline[timeline.length - 1].value[0];
-        const previousPoint = timeline[timeline.length - 7].value[0]; // 7 days ago
+        const previousPoint = timeline[timeline.length - 7].value[0]; 
         
         const growth = previousPoint === 0 ? 100 : ((lastPoint - previousPoint) / previousPoint) * 100;
 
@@ -270,7 +261,7 @@ app.get('/api/trends', async (req, res) => {
             keyword: keyword,
             currentInterest: lastPoint,
             growthPercentage: growth.toFixed(0),
-            isTrending: growth > 20 // If it grew more than 20%, it is a trend
+            isTrending: growth > 20 
         });
 
     } catch (error) {
@@ -278,5 +269,9 @@ app.get('/api/trends', async (req, res) => {
         res.status(500).json({ error: "Failed to fetch trends." });
     }
 });
- const PORT = process.env.PORT || 3000; line:
 
+// ==========================================
+// 7. START SERVER
+// ==========================================
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Destination Engine running on port ${PORT}`));
